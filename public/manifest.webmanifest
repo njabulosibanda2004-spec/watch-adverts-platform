@@ -1,0 +1,60 @@
+{
+  "id": "/",
+  "name": "JB Advert Link",
+  "short_name": "JB Advert Link",
+  "description": "Post campaigns, watch videos, and grow with JB Advert Link.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09090f",
+  "theme_color": "#09090f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Customer",
+      "short_name": "Customer",
+      "description": "Watch videos and track your rewards.",
+      "url": "/login?role=customer",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Company",
+      "short_name": "Company",
+      "description": "Create and manage video campaigns.",
+      "url": "/login?role=company",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "short_name": "Admin",
+      "description": "Open the administrator sign-in.",
+      "url": "/login?role=admin",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

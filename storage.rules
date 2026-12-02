@@ -1,0 +1,38 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'njabulosibanda2004@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    match /videos/{userId}/{videoId} {
+      function video() {
+        return firestore.get(/databases/(default)/documents/videos/$(videoId)).data;
+      }
+
+      function viewerRole() {
+        return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role;
+      }
+
+      function viewerVerificationStatus() {
+        return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.verificationStatus;
+      }
+
+      allow read: if request.auth != null
+        && (request.auth.uid == userId
+          || isAdmin()
+          || (video().status == 'approved'
+            && (viewerRole() == video().targetAudience
+              || (viewerRole() == 'customer' && viewerVerificationStatus() == 'active'))));
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size < 100 * 1024 * 1024
+        && request.resource.contentType.matches('video/.*')
+        && (!firestore.exists(/databases/(default)/documents/videos/$(videoId))
+          || video().status == 'pending_payment');
+      allow delete: if false;
+    }
+  }
+}

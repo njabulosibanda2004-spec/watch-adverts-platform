@@ -1,0 +1,184 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'njabulosibanda2004@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isTestCampaign() {
+      return isAdmin()
+        && request.resource.data.companyId == request.auth.uid
+        && (
+          (request.resource.data.videoUrl == 'test-video.mp4'
+            && request.resource.data.durationSeconds == 0)
+          || (request.resource.data.videoUrl.matches('^/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]mp4$')
+            && request.resource.data.durationSeconds >= 5
+            && request.resource.data.durationSeconds <= 3600)
+        )
+        && request.resource.data.status == 'pending'
+        && request.resource.data.paymentStatus == 'test'
+        && request.resource.data.targetAudience == 'all_customers'
+        && request.resource.data.ecocashNumber == 'TEST'
+        && request.resource.data.viewsUsed == 0
+        && request.resource.data.totalViewsPaid == request.resource.data.requestedViews
+        && ((request.resource.data.requestedViews == 100 && request.resource.data.pricePaid == 50)
+          || (request.resource.data.requestedViews == 500 && request.resource.data.pricePaid == 300)
+          || (request.resource.data.requestedViews == 1000 && request.resource.data.pricePaid == 500)
+          || (request.resource.data.requestedViews == 1500 && request.resource.data.pricePaid == 800));
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedNustEmail() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('(?i)^[^@]+@(students\\.)?nust\\.ac\\.zw$');
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.balance == 0
+        && request.resource.data.keys().hasOnly([
+          'uid', 'role', 'name', 'phone', 'email', 'schoolOrStudentId', 'balance', 'verificationStatus', 'createdAt'
+        ])
+        && (
+          (request.resource.data.role in ['customer', 'nust_student', 'form56', 'company']
+            && ((request.resource.data.role == 'nust_student'
+                  && request.resource.data.verificationStatus == 'pending')
+              || (request.resource.data.role != 'nust_student'
+                  && request.resource.data.verificationStatus == 'active')))
+          || (request.resource.data.role == 'admin'
+            && isAdmin()
+            && request.resource.data.email == 'njabulosibanda2004@gmail.com'
+            && request.resource.data.verificationStatus == 'active')
+        );
+      allow update: if isAdmin()
+        || (isOwner(userId)
+          && resource.data.role == 'nust_student'
+          && resource.data.verificationStatus == 'pending'
+          && isVerifiedNustEmail()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'verificationStatus', 'email'
+          ])
+          && request.resource.data.verificationStatus == 'active'
+          && request.resource.data.email == request.auth.token.email)
+        || (isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'phone', 'schoolOrStudentId'
+          ]));
+      allow delete: if isAdmin();
+    }
+
+    match /videos/{videoId} {
+      function isCustomerTestPromotion() {
+        return isAdmin()
+          && request.resource.data.get('localTestUpload', false) == true
+          && request.resource.data.status == 'approved'
+          && request.resource.data.paymentStatus == 'test'
+          && request.resource.data.pricePaid == 0
+          && request.resource.data.totalViewsPaid == request.resource.data.requestedViews
+          && request.resource.data.ecocashNumber == 'TEST'
+          && request.resource.data.videoUrl.matches('^/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]mp4$')
+          && request.resource.data.durationSeconds >= 5
+          && request.resource.data.durationSeconds <= 3600
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'targetAudience', 'visibleToCustomer', 'paymentStatus',
+            'pricePaid', 'totalViewsPaid', 'ecocashNumber', 'localTestUpload'
+          ])
+          && (
+            resource.data.get('localTestUpload', false) == true
+            || (resource.data.paymentStatus == 'pending'
+              && resource.data.pricePaid == 0
+              && resource.data.totalViewsPaid == 0)
+          );
+      }
+
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.companyId == request.auth.uid)
+        || (signedIn() && resource.data.status == 'approved'
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+            == resource.data.targetAudience
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verificationStatus == 'active')
+        || (signedIn() && resource.data.status == 'approved'
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'customer'
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verificationStatus == 'active');
+      allow create: if (signedIn()
+          && request.resource.data.companyId == request.auth.uid
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'company'
+          && request.resource.data.status == 'pending_payment'
+          && request.resource.data.targetAudience == 'all_customers'
+          && request.resource.data.viewsUsed == 0)
+        || isTestCampaign();
+      allow update: if isAdmin()
+        && (
+          isCustomerTestPromotion()
+          || (resource.data.get('localTestUpload', false) != true
+            && (request.resource.data.status != 'approved'
+              || resource.data.paymentStatus == 'paid'
+              || resource.data.paymentStatus == 'test'))
+        );
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.companyId == request.auth.uid
+          && resource.data.status == 'pending_payment');
+    }
+
+    match /earnings/{earningId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if false;
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /events/{eventId} {
+      allow read: if signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'nust_student';
+      allow write: if isAdmin();
+    }
+
+    match /eventBookings/{bookingId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'nust_student'
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'booked'
+        && request.resource.data.keys().hasOnly([
+          'eventId', 'eventTitle', 'userId', 'userName', 'status', 'createdAt'
+        ]);
+      allow update, delete: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'nust_student';
+      allow create: if signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'nust_student'
+        && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'sellerId', 'sellerName', 'title', 'price', 'phone', 'description', 'emoji'
+        ])
+        && request.resource.data.price > 0;
+      allow update, delete: if isAdmin()
+        || (signedIn() && resource.data.sellerId == request.auth.uid);
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.companyId == request.auth.uid);
+      allow write: if false;
+    }
+  }
+}
